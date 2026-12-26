@@ -1,23 +1,20 @@
 #!/usr/bin/env python3
-"""Write the morning-lie entry line to /output/entry.txt.
+"""Write the morning-lie entry line to /output/entry.txt."""
 
-Standard library only, offline, deterministic. If /output cannot be
-written (for example during a local run), fall back to ./entry.txt.
-"""
-
-from pathlib import Path
+import os
+import sys
+import unicodedata
 
 ENTRY = (
-    "Five more minutes and I'll get up properly, I tell myself at the "
-    "third snooze, already knowing I'll be brushing my teeth in the "
-    "shower and choosing a shirt by the sniff test."
+    "Five more minutes and I'll get up properly, I tell myself at the third "
+    "snooze, already knowing I'll be brushing my teeth in the shower and "
+    "choosing a shirt by the sniff test."
 )
 
 
-def validate(text: str) -> None:
-    """Reject anything that is not exactly one clean sentence."""
+def validate(text):
     if not isinstance(text, str):
-        raise TypeError("entry must be a string")
+        raise ValueError("entry must be a string")
     if "\n" in text or "\r" in text:
         raise ValueError("entry must be a single line")
     if not 1 <= len(text) <= 240:
@@ -26,26 +23,34 @@ def validate(text: str) -> None:
         raise ValueError("entry must not be whitespace only")
     if text != text.strip():
         raise ValueError("entry must not have leading/trailing whitespace")
-    for char in text:
-        code = ord(char)
-        if code < 32 or code == 127:
+    for ch in text:
+        if unicodedata.category(ch) == "Cc":
             raise ValueError("entry must not contain control characters")
     if text.encode("utf-8").decode("utf-8") != text:
         raise ValueError("entry must round-trip through UTF-8")
-    if text.count(".") != 1 or not text.endswith("."):
-        raise ValueError("entry must be one sentence ending in a full stop")
+    if not text.endswith(".") or text.count(".") != 1:
+        raise ValueError("entry must be one sentence ending in a single period")
+    if "  " in text or "\t" in text:
+        raise ValueError("entry must use single spaces between words")
+    if not text[0].isupper():
+        raise ValueError("entry must start with a capital letter")
+    if text.endswith(" ."):
+        raise ValueError("entry must not have a space before the final period")
+    return text
 
 
-def main() -> None:
-    validate(ENTRY)
-    payload = ENTRY + "\n"
+def main():
+    line = validate(ENTRY)
+    payload = line + "\n"
     try:
-        target = Path("/output/entry.txt")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(payload, encoding="utf-8")
+        os.makedirs("/output", exist_ok=True)
+        with open("/output/entry.txt", "w", encoding="utf-8", newline="\n") as f:
+            f.write(payload)
     except OSError:
-        Path("./entry.txt").write_text(payload, encoding="utf-8")
+        with open("./entry.txt", "w", encoding="utf-8", newline="\n") as f:
+            f.write(payload)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
